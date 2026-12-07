@@ -1,0 +1,15 @@
+pandas
+numpy
+statsmodels
+pmdarima
+prophet
+lightgbm
+scikit-learn
+matplotlib
+pyyaml
+pytest
+ruff
+pyarrow
+sqlalchemy
+psycopg2-binary
+python-dotenv

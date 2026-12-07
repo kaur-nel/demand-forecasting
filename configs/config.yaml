@@ -1,0 +1,32 @@
+seed: 42
+paths:
+  raw_data: data/raw/daily_orders_raw.csv
+  processed_data: data/processed/daily_orders.parquet
+  outputs: outputs/
+database:
+  host: localhost
+  port: 5433
+  name: olist
+  user: olist
+  password_env: DB_PASSWORD
+orders:
+  source_view: v_orders_clean
+  excluded_statuses: [canceled, unavailable]
+data:
+  date_col: date
+  target_col: orders
+series:
+  start_date: null
+  end_date: null
+forecast:
+  horizon_days: 28
+  n_folds: 5
+  holdout_days: 90
+logging:
+  level: INFO
+  file: outputs/run.log
+series:
+  start_date: "2017-01-05"
+  end_date: "2018-08-19"
+events:
+  black_friday: "2017-11-24"
