@@ -30,3 +30,6 @@ series:
   end_date: "2018-08-19"
 events:
   black_friday: "2017-11-24"
+series:
+  start_date: "2017-01-30"   # Monday; Jan 2017 was the launch ramp (weekly mean 11 -> 64 orders/day)
+  end_date: "2018-08-19"
