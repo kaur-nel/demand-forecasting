@@ -22,8 +22,11 @@ events:
   black_friday: "2017-11-24"
 forecast:
   horizon_days: 28
-  n_folds: 5
-  holdout_days: 90
+  n_folds: 10          # 10 x 28 days from 2017-08-15 to 2018-05-21; covers Black Friday and Christmas
+  step_days: 28        # test windows do not overlap
+  holdout_days: 90     # final 90 days (2018-05-22 to 2018-08-19), untouched until the end
+  min_train_days: 180  # first training window must be at least about 6 months
+  seasonal_period: 7   # weekly; used for MASE scale and seasonal naive
 logging:
   level: INFO
   file: outputs/run.log

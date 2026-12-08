@@ -32,3 +32,10 @@ def test_project_config_has_required_sections_and_valid_cutoffs():
     end = pd.Timestamp(cfg["series"]["end_date"])
     assert start < end
     assert cfg["orders"]["excluded_statuses"]
+
+
+def test_project_config_forecast_settings():
+    f = load_config()["forecast"]
+    for key in ("horizon_days", "n_folds", "step_days", "holdout_days", "min_train_days", "seasonal_period"):
+        assert key in f, f"missing forecast.{key}"
+        assert f[key] >= 1
