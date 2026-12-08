@@ -16,8 +16,10 @@ data:
   date_col: date
   target_col: orders
 series:
-  start_date: null
-  end_date: null
+  start_date: "2017-01-30"   # Monday; Jan 2017 was the launch ramp (weekly mean 11 -> 64 orders/day)
+  end_date: "2018-08-19"     # last day before the extract tail becomes incomplete
+events:
+  black_friday: "2017-11-24"
 forecast:
   horizon_days: 28
   n_folds: 5
@@ -25,11 +27,3 @@ forecast:
 logging:
   level: INFO
   file: outputs/run.log
-series:
-  start_date: "2017-01-05"
-  end_date: "2018-08-19"
-events:
-  black_friday: "2017-11-24"
-series:
-  start_date: "2017-01-30"   # Monday; Jan 2017 was the launch ramp (weekly mean 11 -> 64 orders/day)
-  end_date: "2018-08-19"

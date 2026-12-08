@@ -79,7 +79,7 @@ def stationarity_table(series: dict[str, tuple[pd.Series, list[str]]]) -> dict:
     for name, (x, regs) in series.items():
         out[name] = {"n_obs": len(x)}
         for reg in regs:
-            adf_stat, adf_p, *_ = adfuller(x, regression=reg, autolag="AIC")
+            adf_stat, adf_p, *_ = adfuller(x, regression=reg, autolag="AIC", result_object=False)
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 kpss_stat, kpss_p, *_ = kpss(x, regression=reg, nlags="auto")
@@ -179,6 +179,7 @@ def fig_acf_pacf(d1: pd.Series, d1s7: pd.Series, path, lags: int = 35) -> None:
 def main() -> None:
     cfg = load_config()
     logging.basicConfig(level=cfg["logging"]["level"], format="%(levelname)s %(message)s")
+    logging.getLogger("matplotlib").setLevel(logging.WARNING)
     df = load_series(cfg)
     orders = df["orders"].astype(float)
     log_orders = np.log1p(orders)
