@@ -20,6 +20,7 @@ series:
   end_date: "2018-08-19"     # last day before the extract tail becomes incomplete
 events:
   black_friday: "2017-11-24"
+  black_friday_window: ["2017-11-24", "2017-11-27"]   # surge days: 1166, 499, 387, 400 orders vs about 225 normal
 forecast:
   horizon_days: 28
   n_folds: 10          # 10 x 28 days from 2017-08-15 to 2018-05-21; covers Black Friday and Christmas
@@ -30,3 +31,15 @@ forecast:
 logging:
   level: INFO
   file: outputs/run.log
+models:
+  min_train_days: 21        # shorter training series use the fallback
+  explosion_factor: 5.0     # a forecast above this multiple of the largest training value counts as failed
+  fallback: seasonal_avg_4w
+  sarima:
+    max_p: 3
+    max_q: 3
+    max_sp: 1             # seasonal AR and MA orders
+    max_sq: 1
+  prophet:                  # Prophet defaults, not tuned
+    changepoint_prior_scale: 0.05
+    changepoint_range: 0.8
