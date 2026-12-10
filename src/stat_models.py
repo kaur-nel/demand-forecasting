@@ -8,6 +8,7 @@ folds the model has never seen a Black Friday, so it cannot know a surge is comi
 """
 import logging
 import time
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -80,10 +81,12 @@ def prophet_forecaster(
     changepoint_prior_scale: float = 0.05,
     changepoint_range: float = 0.8,
     use_event: bool = True,
+    on_fit: Callable | None = None,
 ) -> ForecastFn:
     """Prophet with weekly seasonality, yearly seasonality OFF (one yearly cycle cannot be validated),
     and the Black Friday window as a holiday with one effect per day of the window.
-    `use_event=False` drops the holiday (a diagnostic variant)."""
+    `use_event=False` drops the holiday (a diagnostic variant).
+    `on_fit` receives the fitted model, so the final run can save exactly the model it forecasts with."""
 
     def forecast(train: pd.Series, horizon: int) -> np.ndarray:
         from prophet import Prophet
@@ -109,6 +112,8 @@ def prophet_forecaster(
             changepoint_range=changepoint_range,
         )
         model.fit(df)
+        if on_fit is not None:
+            on_fit(model)
         future = model.make_future_dataframe(periods=horizon, freq="D", include_history=False)
         pred = np.asarray(model.predict(future)["yhat"], dtype=float)
         return np.expm1(pred) if log_scale else pred
