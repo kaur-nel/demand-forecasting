@@ -310,7 +310,7 @@ def main() -> None:
     preds.to_csv(out_dir / "lgbm_predictions.csv", index=False)
     combined = pd.concat([saved, metrics], ignore_index=True)
     combined.to_csv(out_dir / "combined_metrics.csv", index=False)
-    pd.concat([pd.read_csv(saved_pred_path), preds], ignore_index=True).to_csv(
+    pd.concat([pd.read_csv(saved_pred_path, parse_dates=["date"]), preds], ignore_index=True).to_csv(
         out_dir / "combined_predictions.csv", index=False
     )
 

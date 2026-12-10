@@ -57,3 +57,6 @@ models:
       subsample_freq: 1
       colsample_bytree: 0.8
       reg_lambda: 1.0
+intervals:
+  levels: [0.80, 0.95]          # nominal coverage; the first is the main one in the printout
+  min_calibration_folds: 3      # a fold gets an interval only after this many earlier folds (so folds 4 to 10)
