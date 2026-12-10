@@ -79,9 +79,11 @@ def prophet_forecaster(
     log_scale: bool = True,
     changepoint_prior_scale: float = 0.05,
     changepoint_range: float = 0.8,
+    use_event: bool = True,
 ) -> ForecastFn:
     """Prophet with weekly seasonality, yearly seasonality OFF (one yearly cycle cannot be validated),
-    and the Black Friday window as a holiday with one effect per day of the window."""
+    and the Black Friday window as a holiday with one effect per day of the window.
+    `use_event=False` drops the holiday (a diagnostic variant)."""
 
     def forecast(train: pd.Series, horizon: int) -> np.ndarray:
         from prophet import Prophet
@@ -91,7 +93,7 @@ def prophet_forecaster(
         values = train.to_numpy(dtype=float)
         df = pd.DataFrame({"ds": train.index, "y": np.log1p(values) if log_scale else values})
         holidays = None
-        if event_dummy(train.index, window).any():
+        if use_event and event_dummy(train.index, window).any():
             holidays = pd.DataFrame({
                 "holiday": ["black_friday"],
                 "ds": [window[0]],
@@ -162,15 +164,21 @@ def with_fallback(
     return forecast
 
 
+def fallback_setup(cfg: dict, events: list[dict]) -> tuple[ForecastFn, dict]:
+    """The fallback forecaster and the keyword arguments `with_fallback` needs."""
+    mc = cfg["models"]
+    baselines = make_baselines(cfg["forecast"]["seasonal_period"])
+    if mc["fallback"] not in baselines:
+        raise ValueError(f"models.fallback {mc['fallback']!r} is not one of {list(baselines)}")
+    wrap = {"min_train_days": mc["min_train_days"], "explosion_factor": mc["explosion_factor"], "events": events}
+    return baselines[mc["fallback"]], wrap
+
+
 def build_stat_models(cfg: dict, events: list[dict]) -> dict[str, ForecastFn]:
     window = parse_window(cfg)
     mc = cfg["models"]
     m = cfg["forecast"]["seasonal_period"]
-    baselines = make_baselines(m)
-    if mc["fallback"] not in baselines:
-        raise ValueError(f"models.fallback {mc['fallback']!r} is not one of {list(baselines)}")
-    fallback = baselines[mc["fallback"]]
-    wrap = {"min_train_days": mc["min_train_days"], "explosion_factor": mc["explosion_factor"], "events": events}
+    fallback, wrap = fallback_setup(cfg, events)
     sar = mc["sarima"]
     sarima_args = {"m": m, "max_p": sar["max_p"], "max_q": sar["max_q"], "max_sp": sar["max_sp"], "max_sq": sar["max_sq"]}
     pro = mc["prophet"]
@@ -187,6 +195,26 @@ def build_stat_models(cfg: dict, events: list[dict]) -> dict[str, ForecastFn]:
             ),
             fallback,
             **wrap,
+        ),
+    }
+
+
+DIAGNOSTIC_MODELS = ("prophet_log_no_event", "prophet_raw")
+
+
+def build_diagnostic_models(cfg: dict, events: list[dict]) -> dict[str, ForecastFn]:
+    """Two Prophet variants that test explanations, not candidates: they are excluded from model selection.
+    `prophet_log_no_event` drops the Black Friday term; `prophet_raw` drops the log transform."""
+    window = parse_window(cfg)
+    fallback, wrap = fallback_setup(cfg, events)
+    pro = cfg["models"]["prophet"]
+    args = {"changepoint_prior_scale": pro["changepoint_prior_scale"], "changepoint_range": pro["changepoint_range"]}
+    return {
+        "prophet_log_no_event": with_fallback(
+            "prophet_log_no_event", prophet_forecaster(window, log_scale=True, use_event=False, **args), fallback, **wrap
+        ),
+        "prophet_raw": with_fallback(
+            "prophet_raw", prophet_forecaster(window, log_scale=False, **args), fallback, **wrap
         ),
     }
 

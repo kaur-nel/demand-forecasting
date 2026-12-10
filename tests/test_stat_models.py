@@ -10,6 +10,8 @@ import pytest
 from src.backtest import make_folds, run_backtest, split_holdout
 from src.baselines import make_baselines
 from src.stat_models import (
+    DIAGNOSTIC_MODELS,
+    build_diagnostic_models,
     build_stat_models,
     event_dummy,
     forecast_problem,
@@ -299,6 +301,32 @@ def test_build_stat_models_names_and_bad_fallback_name():
     bad["models"]["fallback"] = "nope"
     with pytest.raises(ValueError, match="fallback"):
         build_stat_models(bad, [])
+
+
+# ---- diagnostic Prophet variants ----
+def test_prophet_without_event_has_no_holidays_even_when_training_contains_black_friday():
+    store: dict = {}
+    train = weekly_series("2017-09-01", "2017-12-31", surge=True)
+    with patched_modules(prophet=fake_prophet(store, prediction=4.0)):
+        prophet_forecaster(WINDOW, use_event=False)(train, 5)
+    assert store["init"]["holidays"] is None
+
+
+def test_prophet_raw_does_not_transform():
+    store: dict = {}
+    train = weekly_series("2017-03-01", "2017-06-30")
+    with patched_modules(prophet=fake_prophet(store, prediction=123.0)):
+        out = prophet_forecaster(WINDOW, log_scale=False)(train, 4)
+    assert np.allclose(store["df"]["y"], train.to_numpy()) and np.allclose(out, 123.0)
+
+
+def test_build_diagnostic_models_names_and_bad_fallback_name():
+    models = build_diagnostic_models(make_cfg(), [])
+    assert tuple(models) == DIAGNOSTIC_MODELS == ("prophet_log_no_event", "prophet_raw")
+    bad = make_cfg()
+    bad["models"]["fallback"] = "nope"
+    with pytest.raises(ValueError, match="fallback"):
+        build_diagnostic_models(bad, [])
 
 
 # ---- smoke tests with the real libraries (skipped where a library is not installed) ----
