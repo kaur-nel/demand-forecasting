@@ -8,6 +8,10 @@ Two variants, as the spec asks:
   lgbm_ratio  target = orders[o+h] / A_o, where A_o is the mean of the last 28 days up to o;
               features that are levels are divided by A_o too. The forecast is multiplied back by A_o.
   lgbm_raw    no adjustment: raw orders as target and raw levels as features.
+  lgbm_ratio_median  ablation of lgbm_ratio: the anchor is the MEDIAN of the last 28 days, which a
+              4-day surge or a short holiday dip barely moves. It targets the one-sided errors the
+              mean anchor produced in the Black Friday and Christmas folds. It is an ablation, not a
+              candidate: it is shown in every table but excluded from the selection rule.
 
 Lag naming: `lag_k` is the value k-1 days before the origin, so `lag_1` is the origin day itself, the
 latest value known when the forecast is made. This differs from a recursive model, where lag 1 is the
@@ -47,15 +51,21 @@ log = logging.getLogger(__name__)
 LAGS = (1, 7, 14, 28)
 N_ANALOGS = 4  # same weekday as the target day, over the last 4 weeks up to the origin
 SELECTION_BARS = ("seasonal_naive", "seasonal_avg_4w")
+ABLATION_MODELS = ("lgbm_ratio_median",)
+ANCHOR_STATS = ("mean", "median")
 EVENT_NEAR_DAYS = 7  # days_to_black_friday is informative only within this many days of the event
 EVENT_FAR = 99.0     # one value for every date farther away, before or after, so it cannot act as a time index
 
 
 # ---------- features ----------
 def _trailing(y: np.ndarray, window: int, how: str) -> np.ndarray:
-    """Mean or std of the `window` values ending at each position (inclusive). NaN until the window is full."""
+    """Mean, median or std of the `window` values ending at each position (inclusive). NaN until the window is full."""
     s = pd.Series(y).rolling(window)
-    return (s.mean() if how == "mean" else s.std(ddof=0)).to_numpy()
+    if how == "mean":
+        return s.mean().to_numpy()
+    if how == "median":
+        return s.median().to_numpy()
+    return s.std(ddof=0).to_numpy()
 
 
 def build_matrix(
@@ -69,6 +79,7 @@ def build_matrix(
     black_friday: pd.Timestamp,
     use_event: bool,
     anchor_days: int = 28,
+    anchor_stat: str = "mean",
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
     """Features for rows (origin position, horizon). `y` is indexed by position, day 0 is `start`.
 
@@ -87,9 +98,12 @@ def build_matrix(
     if (o < anchor_days - 1).any() or (o > len(y) - 1).any():
         raise ValueError(f"origins must lie between {anchor_days - 1} and {len(y) - 1}")
 
-    anchor = _trailing(y, anchor_days, "mean")[o]
+    if anchor_stat not in ANCHOR_STATS:
+        raise ValueError(f"anchor_stat must be one of {ANCHOR_STATS}, got {anchor_stat!r}")
+    level = _trailing(y, anchor_days, "mean")[o]
+    anchor = _trailing(y, anchor_days, anchor_stat)[o]
     if ratio and not (anchor > 0).all():
-        raise ValueError("trailing mean is zero for at least one origin; the ratio target is undefined")
+        raise ValueError(f"trailing {anchor_stat} is zero for at least one origin; the ratio target is undefined")
     scale = anchor if ratio else np.ones(o.size)
 
     feats: dict[str, np.ndarray] = {}
@@ -103,7 +117,7 @@ def build_matrix(
     feats["std_7"] = _trailing(y, 7, "std")[o] / scale
     feats["std_28"] = _trailing(y, 28, "std")[o] / scale
     if not ratio:
-        feats["mean_28"] = anchor
+        feats["mean_28"] = level
 
     dates = pd.DatetimeIndex(start + pd.to_timedelta(o + h, unit="D"))
     feats["horizon"] = h.astype(float)
@@ -142,10 +156,11 @@ def training_set(
     black_friday: pd.Timestamp,
     use_event: bool,
     anchor_days: int,
+    anchor_stat: str = "mean",
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Every (origin, h) pair whose target day is inside the training data. Origins with a zero anchor are skipped."""
     n = len(y)
-    anchor = _trailing(y, anchor_days, "mean")
+    anchor = _trailing(y, anchor_days, anchor_stat if anchor_stat in ANCHOR_STATS else "mean")
     origins: list[int] = []
     horizons: list[int] = []
     for o in range(anchor_days - 1, n - 1):
@@ -158,7 +173,7 @@ def training_set(
         raise ValueError("no usable training rows")
     x, scale, target_pos = build_matrix(
         y, start, origins, horizons, ratio=ratio, window=window, black_friday=black_friday,
-        use_event=use_event, anchor_days=anchor_days,
+        use_event=use_event, anchor_days=anchor_days, anchor_stat=anchor_stat,
     )
     return x, y[target_pos] / scale
 
@@ -173,6 +188,7 @@ def lgbm_forecaster(
     anchor_days: int = 28,
     ratio_clip: float = 10.0,
     seed: int = 42,
+    anchor_stat: str = "mean",
 ) -> ForecastFn:
     """Direct multi-step LightGBM with fixed, untuned parameters. Forecasts are clipped at 0
     (and the predicted ratio at `ratio_clip`)."""
@@ -185,7 +201,7 @@ def lgbm_forecaster(
         start = train.index[0]
         use_event = bool(event_dummy(train.index, window).any())
         common = {"ratio": ratio, "window": window, "black_friday": black_friday,
-                  "use_event": use_event, "anchor_days": anchor_days}
+                  "use_event": use_event, "anchor_days": anchor_days, "anchor_stat": anchor_stat}
         x_train, target = training_set(y, start, horizon, **common)
         model = lgb.LGBMRegressor(**params, random_state=seed, n_jobs=1, deterministic=True,
                                   force_row_wise=True, verbose=-1)
@@ -214,6 +230,12 @@ def build_lgbm_models(cfg: dict, events: list[dict]) -> dict[str, ForecastFn]:
         "lgbm_raw": with_fallback(
             "lgbm_raw", lgbm_forecaster(window, black_friday, ratio=False, **common), fallback, **wrap
         ),
+        "lgbm_ratio_median": with_fallback(
+            "lgbm_ratio_median",
+            lgbm_forecaster(window, black_friday, ratio=True, anchor_stat="median", **common),
+            fallback,
+            **wrap,
+        ),
     }
 
 
@@ -234,7 +256,7 @@ def check_same_plan(saved: pd.DataFrame, new: pd.DataFrame) -> None:
 def selection_table(metrics: pd.DataFrame, bf_folds: list[int], holiday_folds: list[int], baselines: list[str]) -> pd.DataFrame:
     """The rule fixed before the results: rank by mean MASE over all folds, also show the view without folds 4 to 6.
     A model counts as an improvement only if it beats both seasonal_naive and seasonal_avg_4w in that view.
-    Baselines and diagnostic variants are not candidates."""
+    Baselines, diagnostic variants and ablations are not candidates."""
     ok = metrics[metrics["status"] == "ok"]
     views = {
         "all": ok,
@@ -244,7 +266,7 @@ def selection_table(metrics: pd.DataFrame, bf_folds: list[int], holiday_folds: l
     mase = pd.DataFrame({k: v.groupby("model")["mase"].mean() for k, v in views.items()})
     rows = []
     for model in mase.index:
-        if model in baselines or model in DIAGNOSTIC_MODELS:
+        if model in baselines or model in DIAGNOSTIC_MODELS or model in ABLATION_MODELS:
             continue
         row: dict = {"model": model, **{f"mase_{k}": mase.loc[model, k] for k in views}}
         for k in views:
@@ -296,7 +318,7 @@ def main() -> None:
     holiday_folds = holiday_affected_folds(folds, cfg)
     pd.set_option("display.width", 200)
     print(f"\nNew model-fold runs: {len(metrics)}, failed: {int((metrics['status'] == 'failed').sum())}, fallbacks: {len(events)}")
-    print("Diagnostic variants (not candidates): " + ", ".join(DIAGNOSTIC_MODELS) + "\n")
+    print("Diagnostic variants and ablations (not candidates): " + ", ".join(DIAGNOSTIC_MODELS + ABLATION_MODELS) + "\n")
     views = [
         ("All folds", combined),
         (f"Excluding the Black Friday fold {bf_folds}", combined[~combined["fold"].isin(bf_folds)]),

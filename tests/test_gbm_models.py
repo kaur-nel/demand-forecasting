@@ -158,6 +158,35 @@ def test_build_matrix_rejects_bad_input():
     assert matrix(zero, [59], [1], ratio=False)[0].shape[0] == 1  # the raw variant has no such restriction
 
 
+# ---- median-anchor ablation ----
+def test_median_anchor_is_robust_to_a_short_surge_but_the_mean_is_not():
+    y = np.full(120, 100.0)
+    y[80:84] = 500.0  # a four-day surge inside the 28-day window ending at origin 100
+    _, scale_mean, _ = matrix(y, [100], [1], ratio=True)
+    _, scale_median, _ = build_matrix(y, START, [100], [1], ratio=True, window=WINDOW, black_friday=BF,
+                                      use_event=False, anchor_stat="median")
+    assert scale_median[0] == 100.0 and scale_mean[0] == pytest.approx(100.0 + 4 * 400 / 28)
+
+
+def test_raw_variant_ignores_the_anchor_statistic_and_bad_statistic_is_rejected():
+    y = 100 + np.arange(120.0)
+    kw = {"ratio": False, "window": WINDOW, "black_friday": BF, "use_event": False}
+    a, sa, _ = build_matrix(y, START, [100], [3], anchor_stat="mean", **kw)
+    b, sb, _ = build_matrix(y, START, [100], [3], anchor_stat="median", **kw)
+    pd.testing.assert_frame_equal(a, b)
+    assert sa[0] == sb[0] == 1.0
+    with pytest.raises(ValueError, match="anchor_stat"):
+        build_matrix(y, START, [100], [3], anchor_stat="mode", **kw)
+
+
+def test_median_ratio_forecast_is_the_predicted_ratio_times_the_median_anchor():
+    train = weekly_series("2017-03-01", "2017-07-31")
+    store: dict = {}
+    with patched_modules(lightgbm=fake_lightgbm(store, 1.0)):
+        out = lgbm_forecaster(WINDOW, BF, ratio=True, params=PARAMS, anchor_stat="median")(train, 7)
+    assert np.allclose(out, float(train.iloc[-28:].median()))
+
+
 # ---- training rows ----
 def common(ratio=True, use_event=False):
     return {"ratio": ratio, "window": WINDOW, "black_friday": BF, "use_event": use_event, "anchor_days": 28}
@@ -278,7 +307,7 @@ def test_forecaster_rejects_bad_training_series():
 def test_build_lgbm_models_names_and_fallback_on_failure():
     events: list[dict] = []
     models = build_lgbm_models(cfg_with_lgbm(), events)
-    assert list(models) == ["lgbm_ratio", "lgbm_raw"]
+    assert list(models) == ["lgbm_ratio", "lgbm_raw", "lgbm_ratio_median"]
     train = weekly_series("2017-03-01", "2017-07-31")
     boom = types.ModuleType("lightgbm")
 
@@ -313,8 +342,8 @@ def test_lgbm_models_run_through_the_real_backtest_without_leakage():
     store: dict = {}
     with patched_modules(lightgbm=fake_lightgbm(store, 1.0)):
         metrics, preds = run_backtest(dev, folds, models, 28, 7)
-    assert (metrics["status"] == "ok").all() and len(metrics) == 20 and events == []
-    assert set(preds["model"]) == {"lgbm_ratio", "lgbm_raw"}
+    assert (metrics["status"] == "ok").all() and len(metrics) == 30 and events == []
+    assert set(preds["model"]) == {"lgbm_ratio", "lgbm_raw", "lgbm_ratio_median"}
 
 
 # ---- comparison helpers ----
@@ -336,6 +365,7 @@ def test_selection_table_requires_beating_both_bars_and_skips_baselines_and_diag
         "good": [0.7] * 3 + [3.0] * 3,           # beats both everywhere
         "holiday_only": [0.9] * 3 + [2.0] * 3,   # beats the bars overall, loses to seasonal_avg_4w on ordinary folds
         "prophet_raw": [0.1] * 6,                # diagnostic: must not appear
+        "lgbm_ratio_median": [0.1] * 6,          # ablation: must not appear
     }
     for model, vals in scores.items():
         for i, v in enumerate(vals, start=1):
