@@ -2,12 +2,19 @@ import pandas as pd
 import pytest
 
 from src.report import (
+    PLOT_STYLES,
     add_coverage,
+    add_errors,
     build_comparison,
     check_inputs,
+    error_shares,
+    failure_markdown,
     fold_scales,
+    plot_overlay,
     role,
     to_markdown,
+    weekday_mae,
+    worst_days,
 )
 
 WINDOW = (pd.Timestamp("2017-01-02"), pd.Timestamp("2017-01-02"))
@@ -102,3 +109,65 @@ def test_coverage_and_markdown():
     assert "| yes / yes / yes |" in text
     with pytest.raises(ValueError, match="No intervals"):
         add_coverage(table, intervals[intervals["model"] != "prophet_log"], 0.80, [1])
+
+
+def make_plot_data():
+    _, preds = make_data()
+    one = preds[preds["model"] == "prophet_log"]
+    return pd.concat([one.assign(model=m) for m in PLOT_STYLES], ignore_index=True)
+
+
+@pytest.mark.parametrize("folds", [None, [1]])
+def test_overlay_is_written(tmp_path, folds):
+    path = tmp_path / "figures" / "overlay.png"
+    plot_overlay(make_plot_data(), path, "title", folds=folds)
+    assert path.stat().st_size > 0
+
+
+def test_overlay_bad_inputs(tmp_path):
+    data = make_plot_data()
+    with pytest.raises(ValueError, match="No predictions"):
+        plot_overlay(data, tmp_path / "a.png", "title", folds=[99])
+    with pytest.raises(ValueError, match="missing"):
+        plot_overlay(data[data["model"] != "lgbm_raw"], tmp_path / "a.png", "title")
+    assert not (tmp_path / "a.png").exists()
+
+
+def test_errors_and_periods():
+    errors = add_errors(make_data()[1], WINDOW, holiday_folds=[1])
+    one = errors[errors["model"] == "prophet_log"]
+    assert list(one["period"]) == ["holiday fold", "Black Friday window", "ordinary", "ordinary"]
+    assert list(one["weekday"]) == ["Sun", "Mon", "Tue", "Wed"]
+    assert list(one["abs_error"]) == pytest.approx([2, 20, 2, 2])
+
+
+def test_worst_days_order_and_ties():
+    worst = worst_days(add_errors(make_data()[1], WINDOW, [1]), n=2)
+    one = worst[worst["model"] == "prophet_log"]
+    assert list(one["date"].dt.day) == [2, 1]
+    assert len(worst) == 2 * len(ERRORS)
+
+
+def test_error_shares():
+    shares = error_shares(add_errors(make_data()[1], WINDOW, [1]), [1])
+    assert shares.loc["prophet_log", "bf_window"] == pytest.approx(20 / 26)
+    assert shares.loc["prophet_log", "holiday_folds"] == pytest.approx(22 / 26)
+    perfect = make_data()[1].assign(y_pred=100.0)
+    with pytest.raises(ValueError, match="No error"):
+        error_shares(add_errors(perfect, WINDOW, [1]), [1])
+
+
+def test_weekday_mae_has_all_weekdays():
+    table = weekday_mae(add_errors(make_data()[1], WINDOW, [1]))
+    assert list(table.columns) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    assert table.loc["prophet_log", "Mon"] == pytest.approx(20)
+
+
+def test_failure_markdown():
+    preds = make_plot_data()
+    errors = add_errors(preds, WINDOW, [1])
+    text = failure_markdown(errors, list(PLOT_STYLES), [1])
+    assert "### lgbm_raw" in text
+    assert "| 2017-01-02 | 1 | Black Friday window | 100 | 120 | +20 |" in text
+    with pytest.raises(ValueError, match="No ordinary"):
+        failure_markdown(add_errors(preds, WINDOW, [1, 2]), list(PLOT_STYLES), [1, 2])

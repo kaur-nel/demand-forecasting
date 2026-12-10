@@ -1,11 +1,17 @@
-"""Step 9a: one comparison table for all models, built from the saved outputs (nothing is refitted).
+"""Step 9: comparison table, overlay plots and failure analysis, built from the saved outputs (nothing is refitted).
 
 Three views: all folds; all folds without the Black Friday window days (dropped day by day);
 and without the holiday-affected folds. The MASE scale of a fold is recovered as MAE / MASE from the
 saved metrics, which also checks that the metrics and prediction files come from the same run.
 """
 import logging
+from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -24,6 +30,14 @@ BASELINES = ["naive", "seasonal_naive", "moving_average_28", "seasonal_avg_4w"]
 METRIC_COLUMNS = ["model", "fold", "status", "mae", "mase", "used_fallback"]
 VIEWS = ["all", "no_bf_days", "no_holiday_folds"]
 TOLERANCE = 1e-6
+N_WORST = 10
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+PLOT_STYLES = {  # model: (colour, line style)
+    "seasonal_naive": ("#999999", ":"),
+    "seasonal_avg_4w": ("#E69F00", "--"),
+    "prophet_log": ("#0072B2", "-"),
+    "lgbm_raw": ("#009E73", "-"),
+}
 
 
 def role(model: str) -> str:
@@ -179,6 +193,121 @@ def to_markdown(table: pd.DataFrame, level: float, window: tuple[pd.Timestamp, p
     return "\n".join(notes + lines) + "\n"
 
 
+def plot_overlay(preds: pd.DataFrame, path: Path, title: str, folds: list[int] | None = None) -> None:
+    """Actual orders against the forecasts of the plotted models. Each fold is drawn as its own segment,
+    because every fold is a new forecast from a new origin; dotted vertical lines mark the fold starts."""
+    data = preds if folds is None else preds[preds["fold"].isin(folds)]
+    if data.empty:
+        raise ValueError(f"No predictions to plot for folds {folds}")
+    absent = sorted(set(PLOT_STYLES) - set(data["model"]))
+    if absent:
+        raise ValueError(f"Models to plot are missing from the predictions: {absent}")
+    data = data.sort_values("date")
+    fig, ax = plt.subplots(figsize=(14, 5))
+    actual = data[data["model"] == next(iter(PLOT_STYLES))]
+    ax.plot(actual["date"], actual["y_true"], color="black", linewidth=1.6, label="actual")
+    for model, (colour, style) in PLOT_STYLES.items():
+        for i, (_, segment) in enumerate(data[data["model"] == model].groupby("fold")):
+            ax.plot(segment["date"], segment["y_pred"], color=colour, linestyle=style, linewidth=1.2,
+                    label=model if i == 0 else None)
+    for fold, start in data.groupby("fold")["date"].min().items():
+        ax.axvline(start, color="#cccccc", linestyle=":", linewidth=0.8, zorder=0)
+        ax.annotate(f"fold {fold}", (start, 1.0), xycoords=("data", "axes fraction"), xytext=(3, -12),
+                    textcoords="offset points", fontsize=8, color="#666666")
+    ax.set_title(title)
+    ax.set_ylabel("orders per day")
+    ax.set_ylim(bottom=0)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.93), fontsize=9)
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def add_errors(preds: pd.DataFrame, window: tuple[pd.Timestamp, pd.Timestamp], holiday_folds: list[int]) -> pd.DataFrame:
+    """Add the signed and absolute error, the weekday and the period of every forecast day."""
+    out = preds.assign(error=preds["y_pred"] - preds["y_true"])
+    out["abs_error"] = out["error"].abs()
+    out["weekday"] = pd.Categorical.from_codes(out["date"].dt.day_of_week, categories=WEEKDAYS, ordered=True)
+    out["period"] = "ordinary"
+    out.loc[out["fold"].isin(holiday_folds), "period"] = "holiday fold"
+    out.loc[out["date"].between(*window), "period"] = "Black Friday window"
+    return out
+
+
+def worst_days(errors: pd.DataFrame, n: int = N_WORST) -> pd.DataFrame:
+    """The n days with the largest absolute error of every model (earlier date first on a tie)."""
+    ranked = errors.sort_values(["model", "abs_error", "date"], ascending=[True, False, True])
+    return ranked.groupby("model").head(n)[["model", "date", "fold", "period", "y_true", "y_pred", "error"]]
+
+
+def error_shares(errors: pd.DataFrame, holiday_folds: list[int]) -> pd.DataFrame:
+    """Per model: share of the total absolute error from the Black Friday window and from the holiday folds."""
+    total = errors.groupby("model")["abs_error"].sum()
+    if (total == 0).any():
+        raise ValueError(f"No error to share out for {sorted(total[total == 0].index)}")
+    in_window = errors["abs_error"].where(errors["period"] == "Black Friday window", 0.0)
+    in_holiday = errors["abs_error"].where(errors["fold"].isin(holiday_folds), 0.0)
+    return pd.DataFrame({
+        "bf_window": in_window.groupby(errors["model"]).sum() / total,
+        "holiday_folds": in_holiday.groupby(errors["model"]).sum() / total,
+    })
+
+
+def weekday_mae(errors: pd.DataFrame) -> pd.DataFrame:
+    """MAE of every model by weekday (rows: models, columns: Mon to Sun)."""
+    table = errors.groupby(["model", "weekday"], observed=True)["abs_error"].mean().unstack()
+    table.columns = table.columns.astype(str)
+    return table.reindex(columns=WEEKDAYS)
+
+
+def md_table(frame: pd.DataFrame, header: list[str], formats: list[str]) -> list[str]:
+    lines = ["| " + " | ".join(header) + " |", "|---" * len(header) + "|"]
+    for row in frame.itertuples(index=False):
+        lines.append("| " + " | ".join(f.format(v) for f, v in zip(formats, row, strict=True)) + " |")
+    return lines
+
+
+def failure_markdown(errors: pd.DataFrame, order: list[str], holiday_folds: list[int]) -> str:
+    worst = worst_days(errors)
+    shares = error_shares(errors, holiday_folds).loc[order].reset_index()
+    ordinary = errors[~errors["fold"].isin(holiday_folds)]
+    if ordinary.empty:
+        raise ValueError("No ordinary folds to analyse")
+    lines = [
+        "# Failure analysis",
+        "",
+        "Generated by `python -m src.report` from the saved backtest outputs. Do not edit by hand.",
+        "Error = forecast minus actual (negative means under-forecast). All 12 models' worst days are in",
+        "`outputs/report_worst_days.csv`.",
+        "",
+        "## Likely causes [inferred]",
+        "",
+        "These are readings of the results, not tested explanations.",
+        "",
+        "- **Black Friday window:** the history holds one Black Friday, so no fold can learn its size beforehand.",
+        "- **The folds after it:** the surge enters recent-history features and averages, and the holiday dip follows.",
+        "- **Tree model:** `lgbm_raw` cannot forecast above the levels it was trained on.",
+        "",
+        "## Where the absolute error comes from",
+        "",
+        *md_table(shares, ["Model", "Black Friday window days", f"Folds {holiday_folds}"], ["{}", "{:.1%}", "{:.1%}"]),
+    ]
+    for title, data in (("all folds", errors), ("ordinary folds only", ordinary)):
+        table = weekday_mae(data).loc[order].reset_index()
+        lines += ["", f"## MAE by weekday, {title}", "",
+                  *md_table(table, ["Model", *WEEKDAYS], ["{}", *["{:.1f}"] * 7])]
+    lines += ["", f"## {N_WORST} worst days of the plotted models"]
+    for model in PLOT_STYLES:
+        rows = worst[worst["model"] == model].drop(columns="model")
+        rows = rows.assign(date=rows["date"].dt.date)
+        lines += ["", f"### {model}", "",
+                  *md_table(rows, ["Date", "Fold", "Period", "Actual", "Forecast", "Error"],
+                            ["{}", "{}", "{}", "{:.0f}", "{:.0f}", "{:+.0f}"])]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     cfg = load_config()
     logging.basicConfig(level=cfg["logging"]["level"], format="%(levelname)s %(message)s")
@@ -204,10 +333,17 @@ def main() -> None:
     docs.mkdir(parents=True, exist_ok=True)
     table.to_csv(out_dir / "report_comparison.csv")
     (docs / "comparison.md").write_text(to_markdown(table, level, (start, end), holiday), encoding="utf-8")
+    figures = docs / "figures"
+    plot_overlay(preds, figures / "06_overlay_all_folds.png", "Backtest forecasts, all folds")
+    plot_overlay(preds, figures / "07_overlay_holiday_folds.png", f"Backtest forecasts, holiday folds {holiday}",
+                 folds=holiday)
+    errors = add_errors(preds, (start, end), holiday)
+    worst_days(errors).to_csv(out_dir / "report_worst_days.csv", index=False)
+    (docs / "failure_analysis.md").write_text(failure_markdown(errors, list(table.index), holiday), encoding="utf-8")
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)
     print(table.round(3).to_string())
-    log.info("Wrote %s and %s", out_dir / "report_comparison.csv", docs / "comparison.md")
+    log.info("Wrote comparison.md and failure_analysis.md in %s, two figures in %s, CSVs in %s", docs, figures, out_dir)
 
 
 if __name__ == "__main__":
