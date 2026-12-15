@@ -8,9 +8,11 @@ Fixed before the holdout was looked at:
 - holdout intervals use the log1p residuals of all backtest folds; the future forecast also uses the
   holdout residuals, because they are then past data.
 
-The run refuses to start if holdout results already exist. There is no fallback model here:
+The run refuses to start if holdout results already exist; `--reproduce` skips that check so a fresh
+clone can regenerate the same numbers (it is not for trying other models). There is no fallback model here:
 if the chosen model fails, the run stops.
 """
+import argparse
 import json
 import logging
 from pathlib import Path
@@ -169,13 +171,16 @@ def plot_final(holdout: pd.DataFrame, future: pd.DataFrame, level: float, path: 
     plt.close(fig)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="python -m src.final")
+    parser.add_argument("--reproduce", action="store_true", help="rerun the recorded evaluation")
+    args = parser.parse_args(argv)
     cfg = load_config()
     logging.basicConfig(level=cfg["logging"]["level"], format="%(levelname)s %(message)s")
     out_dir = ROOT / cfg["paths"]["outputs"]
     docs = ROOT / "docs"
     done = [p for p in (docs / "holdout.md", out_dir / "holdout_metrics.csv") if p.exists()]
-    if done:
+    if done and not args.reproduce:
         raise FileExistsError(f"The holdout was already evaluated ({done[0]}). It is run only once.")
     data_path = ROOT / cfg["paths"]["processed_data"]
     backtest_path = out_dir / "combined_predictions.csv"
@@ -230,7 +235,7 @@ def main() -> None:
     errors = holdout.assign(ae=(holdout["y_pred"] - holdout["y_true"]).abs())
     print(errors.pivot_table(index="block", columns="model", values="ae").round(1).to_string())
     print("\nNext days:")
-    print(future.drop(columns="model").round(0).to_string(index=False))
+    print(future.drop(columns="model").to_string(index=False, float_format="{:.0f}".format))
     log.info("Saved the forecast and model in %s, the report in %s", out_dir, docs / "holdout.md")
 
 
