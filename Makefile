@@ -1,5 +1,5 @@
 # Run from the project root with the virtual environment active.
-.PHONY: install lint test data backtest report holdout forecast app docker-build docker-run all
+.PHONY: install lint test data backtest report holdout readme forecast app docker-build docker-run all
 
 install:
 	python -m pip install -r requirements.txt
@@ -26,6 +26,9 @@ report:
 holdout:
 	python -m src.final --reproduce
 
+readme:
+	python -m src.readme
+
 forecast:
 	python -m src.forecast --horizon 28
 
@@ -39,4 +42,4 @@ docker-run:
 	docker run --rm -p 8501:8501 -v "$(CURDIR)/data:/app/data" -v "$(CURDIR)/outputs:/app/outputs" demand-forecasting
 
 # Everything that produces the numbers in the documents (needs the database).
-all: data backtest report holdout forecast
+all: data backtest report holdout readme forecast

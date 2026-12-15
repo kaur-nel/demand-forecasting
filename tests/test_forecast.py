@@ -8,7 +8,7 @@ from src.forecast import load_calibration, make_forecast, parse_args
 
 def make_series(days=60):
     index = pd.date_range("2018-01-01", periods=days, freq="D")
-    return pd.Series(100 + 10 * (index.day_of_dweek.to_numpy() < 5), index=index, dtype=float)
+    return pd.Series(100 + 10 * (index.day_of_week.to_numpy() < 5), index=index, dtype=float)
 
 
 def make_calibration():
