@@ -1,5 +1,16 @@
 # Demand forecasting: daily orders for an online marketplace
 
+<div align="left">
+  <img src="https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54" alt="Python" />
+  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Prophet-4A90E2?style=for-the-badge" alt="Prophet" />
+  <img src="https://img.shields.io/badge/LightGBM-02569B?style=for-the-badge" alt="LightGBM" />
+  <img src="https://img.shields.io/badge/statsmodels-2B5B84?style=for-the-badge" alt="statsmodels" />
+  <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit" />
+  <img src="https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
+  <img src="https://img.shields.io/badge/GNU%20Make-A42E2B?style=for-the-badge" alt="Make" />
+</div>
+
 Forecasts the number of orders per day for the Olist Brazilian e-commerce data with a time-based
 backtest, a holdout that is evaluated once, honest baselines and prediction intervals.
 Every number below is written by `make readme` from the saved results; none is typed in by hand.
