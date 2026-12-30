@@ -99,15 +99,15 @@ comes from, weekday errors): [`docs/failure_analysis.md`](docs/failure_analysis.
 ### Did the trend adjustment help?
 
 <!-- BEGIN:adjustment -->
-| Model family | MASE with adjustment | MASE without | Difference | Adjustment |
-|---|---|---|---|---|
-| LightGBM (ratio to the trailing 28-day mean) | 2.140 | 1.782 | +0.358 | hurt |
-| Prophet (log target) | 1.618 | 1.651 | -0.033 | helped |
-| SARIMA (log target) | 2.075 | 1.798 | +0.277 | hurt |
+| Model family (with vs without) | All folds | Without holiday folds |
+|---|---|---|
+| LightGBM (ratio to the trailing 28-day mean) | 2.140 vs 1.782 (hurt) | 0.865 vs 0.856 (hurt) |
+| Prophet (log target) | 1.618 vs 1.651 (helped) | 0.880 vs 0.941 (helped) |
+| SARIMA (log target) | 2.075 vs 1.798 (hurt) | 0.893 vs 0.914 (helped) |
 <!-- END:adjustment -->
 
-Mean MASE over all folds, lower is better. Where "hurt" appears, the adjustment the plan called for made
-the model worse on these folds.
+Mean MASE, lower is better. The holiday folds are the one containing Black Friday and the two after it, so the
+difference between the two columns shows how much of the effect comes from that period.
 
 ### PyTorch sequence model
 
