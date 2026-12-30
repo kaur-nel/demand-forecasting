@@ -277,21 +277,21 @@ def main() -> None:
     preds.to_csv(out_dir / "comparison_predictions.csv", index=False)
 
     pd.set_option("display.width", 180)
-    print(f"\nFailed model-fold runs: {int((metrics['status'] == 'failed').sum())} of {len(metrics)}")
-    print(f"Fallbacks used: {len(events)} (n_fallback column below; a fallback fold scores as the fallback model)\n")
+    log.info(f"\nFailed model-fold runs: {int((metrics['status'] == 'failed').sum())} of {len(metrics)}")
+    log.info(f"Fallbacks used: {len(events)} (n_fallback column below; a fallback fold scores as the fallback model)\n")
     views = [
         ("All folds", metrics),
         (f"Excluding the Black Friday fold {bf_folds}", metrics[~metrics["fold"].isin(bf_folds)]),
         (f"Excluding the holiday-affected folds {holiday_folds}", metrics[~metrics["fold"].isin(holiday_folds)]),
     ]
     for title, view in views:
-        print(f"{title} (mean over folds, sorted by MASE):")
-        print(summarize_with_fallbacks(view).round(3).to_string())
-        print()
+        log.info(f"{title} (mean over folds, sorted by MASE):")
+        log.info(summarize_with_fallbacks(view).round(3).to_string())
+        log.info("")
     if events:
-        print("Fallback reasons:")
-        print(metrics[metrics["used_fallback"]][["model", "fold", "fallback_reason"]].to_string(index=False))
-    print(f"\nSaved results to {out_dir}")
+        log.info("Fallback reasons:")
+        log.info(metrics[metrics["used_fallback"]][["model", "fold", "fallback_reason"]].to_string(index=False))
+    log.info(f"\nSaved results to {out_dir}")
 
 
 if __name__ == "__main__":

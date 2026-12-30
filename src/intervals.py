@@ -158,34 +158,34 @@ def main() -> None:
     ordinary = [f for f in eval_folds if f not in holiday]
     views = {f"folds {eval_folds[0]}-{eval_folds[-1]}": iv, f"ordinary folds {ordinary}": iv[iv["fold"].isin(ordinary)]}
     pd.set_option("display.width", 200)
-    print(f"Intervals from the residuals of earlier folds only; evaluated on folds {eval_folds} "
+    log.info(f"Intervals from the residuals of earlier folds only; evaluated on folds {eval_folds} "
           f"({int(iv.groupby('model').size().iloc[0])} days per model).")
-    print("coverage = share of actuals inside the interval (nominal = the level); width in orders; "
+    log.info("coverage = share of actuals inside the interval (nominal = the level); width in orders; "
           "rel_width = width / (forecast + 1); score = interval score, lower is better.\n")
     rows = []
     for lv in levels:
         for name, view in views.items():
             table = summarize_level(view, lv)
-            print(f"{_label(lv)}% interval, {name}:")
-            print(table.round(3).to_string())
-            print()
+            log.info(f"{_label(lv)}% interval, {name}:")
+            log.info(table.round(3).to_string())
+            log.info("")
             rows.append(table.reset_index().assign(level=lv, view=name))
     pd.concat(rows, ignore_index=True).to_csv(out_dir / "interval_coverage.csv", index=False)
 
     main_level = levels[0]
     for by in ("fold", "week"):
-        print(f"{_label(main_level)}% coverage by {by}:")
-        print(coverage_by(iv, main_level, by).round(2).to_string())
-        print()
+        log.info(f"{_label(main_level)}% coverage by {by}:")
+        log.info(coverage_by(iv, main_level, by).round(2).to_string())
+        log.info("")
     window = cfg["events"]["black_friday_window"]
     in_window = iv[(iv["date"] >= pd.Timestamp(window[0])) & (iv["date"] <= pd.Timestamp(window[1]))]
     if not in_window.empty:
         lab = _label(main_level)
         hit = (in_window["y_true"] >= in_window[f"lo_{lab}"]) & (in_window["y_true"] <= in_window[f"hi_{lab}"])
-        print(f"{lab}% coverage on the Black Friday window days ({window[0]} to {window[1]}, "
+        log.info(f"{lab}% coverage on the Black Friday window days ({window[0]} to {window[1]}, "
               f"{len(in_window) // in_window['model'].nunique()} days per model):")
-        print(hit.groupby(in_window["model"]).mean().round(2).to_string())
-    print(f"\nSaved results to {out_dir}")
+        log.info(hit.groupby(in_window["model"]).mean().round(2).to_string())
+    log.info(f"\nSaved results to {out_dir}")
 
 
 if __name__ == "__main__":

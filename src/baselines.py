@@ -107,15 +107,15 @@ def main() -> None:
     preds.to_csv(out_dir / "baseline_predictions.csv", index=False)
 
     pd.set_option("display.width", 160)
-    print(f"Failed model-fold runs: {int((metrics['status'] == 'failed').sum())} of {len(metrics)}\n")
-    print("Mean over all folds (sorted by MASE):")
-    print(summarize(metrics).round(3).to_string())
-    print(f"\nMean excluding the fold(s) that contain Black Friday {bf_folds} (fold-level exclusion only):")
-    print(summarize(metrics[~metrics["fold"].isin(bf_folds)]).round(3).to_string())
+    log.info(f"Failed model-fold runs: {int((metrics['status'] == 'failed').sum())} of {len(metrics)}\n")
+    log.info("Mean over all folds (sorted by MASE):")
+    log.info(summarize(metrics).round(3).to_string())
+    log.info(f"\nMean excluding the fold(s) that contain Black Friday {bf_folds} (fold-level exclusion only):")
+    log.info(summarize(metrics[~metrics["fold"].isin(bf_folds)]).round(3).to_string())
     for col in ("mae", "bias"):
-        print(f"\n{col.upper()} per fold:")
-        print(metrics.pivot(index="fold", columns="model", values=col).round(1).to_string())
-    print(f"\nSaved results to {out_dir}")
+        log.info(f"\n{col.upper()} per fold:")
+        log.info(metrics.pivot(index="fold", columns="model", values=col).round(1).to_string())
+    log.info(f"\nSaved results to {out_dir}")
 
 
 if __name__ == "__main__":

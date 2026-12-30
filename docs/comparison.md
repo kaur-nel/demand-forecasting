@@ -7,20 +7,21 @@ Sorted by MASE over all folds; each value is a mean over folds.
 - **No holiday folds:** folds [4, 5, 6] dropped.
 - **80% cov.:** observed share of actuals inside the nominal 80% interval.
 - **Calibrated / ordinary:** every fold that has an interval / those without the holiday folds.
-- Only `candidate` models can be selected.
+- Only `candidate` models can be selected. `extension` models were added after the holdout.
 - **Beats bars:** lower MASE than both seasonal_naive and seasonal_avg_4w in that view.
 
 | Model | Role | MASE all | MASE no BF days | MASE no holiday folds | MAE all | 80% cov. calibrated | 80% cov. ordinary | Fallbacks | Beats bars (all / no BF days / no holiday folds) |
 |---|---|---|---|---|---|---|---|---|---|
-| prophet_log | candidate | 1.616 | 1.337 | 0.879 | 42.5 | 0.67 | 0.90 | 0 | yes / yes / no |
-| prophet_raw | diagnostic | 1.643 | 1.366 | 0.941 | 43.3 | 0.67 | 0.88 | 0 | - |
-| prophet_log_no_event | diagnostic | 1.660 | 1.381 | 0.867 | 43.8 | 0.70 | 0.92 | 0 | - |
+| prophet_log | candidate | 1.618 | 1.339 | 0.880 | 42.5 | 0.67 | 0.90 | 0 | yes / yes / no |
+| prophet_raw | diagnostic | 1.651 | 1.374 | 0.941 | 43.6 | 0.67 | 0.88 | 0 | - |
+| prophet_log_no_event | diagnostic | 1.681 | 1.402 | 0.868 | 44.5 | 0.71 | 0.94 | 0 | - |
 | lgbm_raw | candidate | 1.782 | 1.504 | 0.856 | 47.7 | 0.61 | 0.93 | 0 | yes / yes / no |
+| sarima_raw | candidate | 1.798 | 1.520 | 0.914 | 48.7 | 0.61 | 0.94 | 0 | yes / yes / no |
 | seasonal_avg_4w | baseline | 1.811 | 1.533 | 0.854 | 48.5 | 0.67 | 0.96 | 0 | - |
-| sarima_raw | candidate | 1.953 | 1.675 | 0.914 | 53.7 | 0.62 | 0.96 | 0 | no / no / no |
+| nbeats_mlp | extension | 1.836 | 1.553 | 1.152 | 49.5 | 0.72 | 0.93 | 0 | - |
 | lgbm_ratio_median | ablation | 2.015 | 1.736 | 0.848 | 54.7 | 0.59 | 0.98 | 0 | - |
 | moving_average_28 | baseline | 2.024 | 1.751 | 1.200 | 54.4 | 0.69 | 0.90 | 0 | - |
 | seasonal_naive | baseline | 2.042 | 1.775 | 0.938 | 55.1 | 0.66 | 0.98 | 0 | - |
+| sarima_log | candidate | 2.075 | 1.798 | 0.893 | 57.7 | 0.64 | 0.99 | 0 | no / no / no |
 | lgbm_ratio | candidate | 2.140 | 1.861 | 0.865 | 59.3 | 0.59 | 0.99 | 0 | no / no / no |
-| sarima_log | candidate | 2.145 | 1.868 | 0.976 | 59.9 | 0.62 | 0.97 | 0 | no / no / no |
 | naive | baseline | 2.625 | 2.364 | 1.609 | 73.3 | 0.65 | 0.96 | 0 | - |

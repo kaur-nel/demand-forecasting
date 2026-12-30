@@ -317,26 +317,26 @@ def main() -> None:
     bf_folds = black_friday_folds(folds, cfg)
     holiday_folds = holiday_affected_folds(folds, cfg)
     pd.set_option("display.width", 200)
-    print(f"\nNew model-fold runs: {len(metrics)}, failed: {int((metrics['status'] == 'failed').sum())}, fallbacks: {len(events)}")
-    print("Diagnostic variants and ablations (not candidates): " + ", ".join(DIAGNOSTIC_MODELS + ABLATION_MODELS) + "\n")
+    log.info(f"\nNew model-fold runs: {len(metrics)}, failed: {int((metrics['status'] == 'failed').sum())}, fallbacks: {len(events)}")
+    log.info("Diagnostic variants and ablations (not candidates): " + ", ".join(DIAGNOSTIC_MODELS + ABLATION_MODELS) + "\n")
     views = [
         ("All folds", combined),
         (f"Excluding the Black Friday fold {bf_folds}", combined[~combined["fold"].isin(bf_folds)]),
         (f"Excluding the holiday-affected folds {holiday_folds}", combined[~combined["fold"].isin(holiday_folds)]),
     ]
     for title, view in views:
-        print(f"{title} (mean over folds, sorted by MASE):")
-        print(summarize_with_fallbacks(view).round(3).to_string())
-        print()
-    print("Selection rule (candidates only; 'beats_both_bars' = beats seasonal_naive and seasonal_avg_4w in that view):")
-    print(selection_table(combined, bf_folds, holiday_folds, list(make_baselines(cfg["forecast"]["seasonal_period"]))).round(3).to_string(index=False))
+        log.info(f"{title} (mean over folds, sorted by MASE):")
+        log.info(summarize_with_fallbacks(view).round(3).to_string())
+        log.info("")
+    log.info("Selection rule (candidates only; 'beats_both_bars' = beats seasonal_naive and seasonal_avg_4w in that view):")
+    log.info(selection_table(combined, bf_folds, holiday_folds, list(make_baselines(cfg["forecast"]["seasonal_period"]))).round(3).to_string(index=False))
     for col in ("mae", "bias"):
-        print(f"\n{col.upper()} per fold:")
-        print(combined.pivot(index="fold", columns="model", values=col).round(1).to_string())
+        log.info(f"\n{col.upper()} per fold:")
+        log.info(combined.pivot(index="fold", columns="model", values=col).round(1).to_string())
     if events:
-        print("\nFallback reasons:")
-        print(metrics[metrics["used_fallback"]][["model", "fold", "fallback_reason"]].to_string(index=False))
-    print(f"\nSaved results to {out_dir}")
+        log.info("\nFallback reasons:")
+        log.info(metrics[metrics["used_fallback"]][["model", "fold", "fallback_reason"]].to_string(index=False))
+    log.info(f"\nSaved results to {out_dir}")
 
 
 if __name__ == "__main__":

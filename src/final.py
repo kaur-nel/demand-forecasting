@@ -229,13 +229,13 @@ def main(argv: list[str] | None = None) -> None:
     (docs / "holdout.md").write_text(to_markdown(scores, holdout, levels), encoding="utf-8")
 
     pd.set_option("display.width", 200)
-    print("\nHoldout, pooled over all days:")
-    print(scores.round(3).to_string())
-    print("\nMAE by block:")
+    log.info("\nHoldout, pooled over all days:")
+    log.info(scores.round(3).to_string())
+    log.info("\nMAE by block:")
     errors = holdout.assign(ae=(holdout["y_pred"] - holdout["y_true"]).abs())
-    print(errors.pivot_table(index="block", columns="model", values="ae").round(1).to_string())
-    print("\nNext days:")
-    print(future.drop(columns="model").to_string(index=False, float_format="{:.0f}".format))
+    log.info(errors.pivot_table(index="block", columns="model", values="ae").round(1).to_string())
+    log.info("\nNext days:")
+    log.info(future.drop(columns="model").to_string(index=False, float_format="{:.0f}".format))
     log.info("Saved the forecast and model in %s, the report in %s", out_dir, docs / "holdout.md")
 
 
