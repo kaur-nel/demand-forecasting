@@ -5,6 +5,7 @@ here from the files the pipeline produced, so no result is copied by hand. Text 
 has no results in it.
 """
 import logging
+import platform
 import re
 
 import pandas as pd
@@ -13,7 +14,13 @@ from src.config import ROOT, load_config
 
 log = logging.getLogger(__name__)
 
-BLOCKS = ("recommendation", "facts", "backtest", "holdout")
+BLOCKS = ("recommendation", "facts", "backtest", "adjustment", "sequence", "holdout")
+EXTENSION = "nbeats_mlp"
+ADJUSTMENTS = (  # family, with trend adjustment, without
+    ("LightGBM (ratio to the trailing 28-day mean)", "lgbm_ratio", "lgbm_raw"),
+    ("Prophet (log target)", "prophet_log", "prophet_raw"),
+    ("SARIMA (log target)", "sarima_log", "sarima_raw"),
+)
 CHOSEN = "prophet_log"
 BASELINE = "seasonal_naive"
 
@@ -31,18 +38,44 @@ def md_table(header: list[str], rows: list[list[str]]) -> str:
 def facts_block(series: pd.Series, n_folds: int, backtest_days: pd.Series, holdout: pd.DataFrame,
                 comparison: pd.DataFrame, horizon: int) -> str:
     roles = comparison["role"].value_counts()
+    candidates, baselines, extensions = (int(roles.get(r, 0)) for r in ("candidate", "baseline", "extension"))
+    others = len(comparison) - candidates - baselines - extensions
     return "\n".join([
         f"- **Series:** {len(series)} days of orders, {date_range(series.index.to_series())}.",
         f"- **Backtest:** {n_folds} rolling-origin folds of {horizon} days, test days {date_range(backtest_days)}.",
         f"- **Holdout:** {holdout['date'].nunique()} days, {date_range(holdout['date'])}, evaluated once.",
-        (f"- **Models:** {len(comparison)} compared in the backtest "
-         f"({roles.get('candidate', 0)} candidates, {roles.get('baseline', 0)} baselines, "
-         f"{len(comparison) - roles.get('candidate', 0) - roles.get('baseline', 0)} diagnostics or ablations)."),
+        (f"- **Models:** {len(comparison)} compared in the backtest ({candidates} candidates, {baselines} baselines, "
+         f"{others} diagnostics or ablations, {extensions} added afterwards)."),
+        (f"- **Numbers produced on:** {platform.system()}, Python {platform.python_version()}. SARIMA, Prophet and "
+         "the neural network can give slightly different values on other systems."),
+    ])
+
+
+def adjustment_block(comparison: pd.DataFrame) -> str:
+    """With versus without the trend adjustment, from the comparison table."""
+    rows = []
+    for family, adjusted, plain in ADJUSTMENTS:
+        a, b = comparison.loc[adjusted, "mase_all"], comparison.loc[plain, "mase_all"]
+        effect = "helped" if a < b else "hurt" if a > b else "no change"
+        rows.append([family, f"{a:.3f}", f"{b:.3f}", f"{a - b:+.3f}", effect])
+    return md_table(["Model family", "MASE with adjustment", "MASE without", "Difference", "Adjustment"], rows)
+
+
+def sequence_block(comparison: pd.DataFrame, seeds: pd.DataFrame) -> str:
+    score = comparison.loc[EXTENSION, "mase_all"]
+    others = {m: comparison.loc[m, "mase_all"] for m in ("lgbm_raw", "seasonal_avg_4w", CHOSEN)}
+    verdicts = "; ".join(
+        f"`{m}` {v:.3f} (the network is {abs(score - v) / v:.1%} {'worse' if score > v else 'better'})"
+        for m, v in others.items())
+    return "\n".join([
+        f"- **`{EXTENSION}` mean MASE:** {score:.3f}. Compare: {verdicts}.",
+        (f"- **Seed dependence:** {seeds['mase'].min():.3f} to {seeds['mase'].max():.3f} "
+         f"over {len(seeds)} seeds; differences smaller than this range mean little."),
     ])
 
 
 def backtest_block(comparison: pd.DataFrame) -> str:
-    shown = comparison[comparison["role"].isin(["candidate", "baseline"])].sort_values("mase_all")
+    shown = comparison[comparison["role"].isin(["candidate", "baseline", "extension"])].sort_values("mase_all")
     rows = [[f"`{model}`", row["role"], f"{row['mase_all']:.3f}", f"{row['mase_no_bf_days']:.3f}",
              f"{row['mase_no_holiday_folds']:.3f}", f"{row['cov80_ordinary']:.2f}"]
             for model, row in shown.iterrows()]
@@ -110,6 +143,7 @@ def main() -> None:
         out_dir / "report_comparison.csv": "python -m src.report",
         out_dir / "combined_predictions.csv": "python -m src.gbm_models",
         out_dir / "holdout_metrics.csv": "python -m src.final",
+        out_dir / "sequence_seeds.csv": "python -m src.seq_model",
         out_dir / "holdout_predictions.csv": "python -m src.final",
         ROOT / "README.md": "restore README.md from git",
     }
@@ -127,6 +161,8 @@ def main() -> None:
         "facts": facts_block(series, backtest["fold"].nunique(), backtest["date"], holdout, comparison, horizon),
         "backtest": backtest_block(comparison),
         "holdout": holdout_block(metrics),
+        "adjustment": adjustment_block(comparison),
+        "sequence": sequence_block(comparison, pd.read_csv(out_dir / "sequence_seeds.csv")),
     }
     path = ROOT / "README.md"
     path.write_text(fill(path.read_text(encoding="utf-8"), blocks), encoding="utf-8")

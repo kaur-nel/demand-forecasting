@@ -1,8 +1,12 @@
 # Run from the project root with the virtual environment active.
-.PHONY: install lint test data backtest report holdout readme forecast app docker-build docker-run all
+.PHONY: setup install lint test data backtest report holdout readme forecast app docker-build docker-run all
 
 install:
-	python -m pip install -r requirements.txt
+	python -m pip install -r requirements.txt -r requirements-dl.txt
+
+# Creates .env from the example (never overwrites) and installs everything.
+setup: install
+	python -c "import pathlib, shutil; pathlib.Path('.env').exists() or shutil.copy('.env.example', '.env')"
 
 lint:
 	ruff check src tests
@@ -18,6 +22,7 @@ data:
 backtest:
 	python -m src.stat_models
 	python -m src.gbm_models
+	python -m src.seq_model
 	python -m src.intervals
 
 report:

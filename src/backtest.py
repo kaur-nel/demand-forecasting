@@ -154,14 +154,15 @@ def fold_plan(series: pd.Series, cfg: dict) -> tuple[pd.DataFrame, dict]:
 
 def main() -> None:
     cfg = load_config()
+    logging.basicConfig(level=cfg["logging"]["level"], format="%(levelname)s %(message)s")
     path = ROOT / cfg["paths"]["processed_data"]
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. Run: python -m src.data")
     series = pd.read_parquet(path)["orders"]
     table, info = fold_plan(series, cfg)
     for k, v in info.items():
-        print(f"{k:12s}{v}")
-    print(table.to_string(index=False))
+        log.info(f"{k:12s}{v}")
+    log.info(table.to_string(index=False))
 
 
 if __name__ == "__main__":

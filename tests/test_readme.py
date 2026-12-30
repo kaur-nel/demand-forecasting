@@ -3,11 +3,13 @@ import pytest
 
 from src.readme import (
     BLOCKS,
+    adjustment_block,
     backtest_block,
     facts_block,
     fill,
     holdout_block,
     recommendation_block,
+    sequence_block,
 )
 
 
@@ -74,3 +76,12 @@ def test_fill_is_idempotent_and_strict():
         fill("no markers here", blocks)
     with pytest.raises(ValueError, match="exactly one"):
         fill(template + template, blocks)
+
+def test_adjustment_and_sequence_blocks():
+    table = pd.DataFrame({"mase_all": [2.1, 1.7, 1.6, 1.65, 2.0, 1.8, 1.83, 1.81]},
+                         index=["lgbm_ratio", "lgbm_raw", "prophet_log", "prophet_raw", "sarima_log", "sarima_raw",
+                                "nbeats_mlp", "seasonal_avg_4w"])
+    text = adjustment_block(table)
+    assert "+0.400 | hurt" in text and "-0.050 | helped" in text
+    seq = sequence_block(table, pd.DataFrame({"mase": [1.7, 1.9]}))
+    assert "1.830" in seq and "worse" in seq and "1.700 to 1.900" in seq

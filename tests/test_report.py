@@ -10,6 +10,7 @@ from src.report import (
     error_shares,
     failure_markdown,
     fold_scales,
+    per_fold_markdown,
     plot_overlay,
     role,
     to_markdown,
@@ -171,3 +172,9 @@ def test_failure_markdown():
     assert "| 2017-01-02 | 1 | Black Friday window | 100 | 120 | +20 |" in text
     with pytest.raises(ValueError, match="No ordinary"):
         failure_markdown(add_errors(preds, WINDOW, [1, 2]), list(PLOT_STYLES), [1, 2])
+
+def test_per_fold_table_and_extension_role():
+    metrics = pd.DataFrame({"model": ["naive", "naive"], "fold": [1, 2], "mase": [1.0, 2.0], "mae": [10.0, 30.0]})
+    text = per_fold_markdown(metrics, ["naive"])
+    assert "| naive | 1.000 | 2.000 | 1.500 |" in text and "| naive | 10.0 | 30.0 | 20.0 |" in text
+    assert role("nbeats_mlp") == "extension"

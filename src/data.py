@@ -120,7 +120,7 @@ def main() -> None:
     proc = ROOT / cfg["paths"]["processed_data"]
     proc.parent.mkdir(parents=True, exist_ok=True)
     out.to_parquet(proc)
-    print(json.dumps(report, indent=2))
+    log.info(json.dumps(report, indent=2))
     log.info("Saved %s", proc)
 
 

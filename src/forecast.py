@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"forecast_{args.model}_{args.horizon}d.csv"
     out.to_csv(target, index=False)
-    print(out.drop(columns="model").to_string(index=False, float_format="{:.0f}".format))
+    log.info(out.drop(columns="model").to_string(index=False, float_format="{:.0f}".format))
     log.info("Saved %s", target)
 
 

@@ -57,6 +57,18 @@ models:
       subsample_freq: 1
       colsample_bytree: 0.8
       reg_lambda: 1.0
+  sequence:                 # N-BEATS-style MLP (PyTorch); fixed settings, not tuned on the judged folds
+    input_days: 56
+    val_days: 28            # last block of each training fold, used for early stopping
+    hidden: 64
+    blocks: 3
+    dropout: 0.1
+    lr: 0.001
+    weight_decay: 0.01
+    batch_size: 32
+    max_epochs: 300
+    patience: 30
+    extra_seeds: [0, 1, 2, 3]   # only to show how much the score depends on the seed
 intervals:
   levels: [0.80, 0.95]          # nominal coverage; the first is the main one in the printout
   min_calibration_folds: 3      # a fold gets an interval only after this many earlier folds (so folds 4 to 10)

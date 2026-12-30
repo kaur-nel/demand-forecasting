@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.eda import growth_ratio, strength, verdict, weekday_profile
+from src.eda import eda_markdown, growth_ratio, strength, verdict, weekday_profile
 
 
 def test_verdict_stationary():
@@ -55,3 +55,15 @@ def test_growth_ratio_window_outside_series_raises():
     idx = pd.date_range("2017-01-05", "2017-06-01", freq="D")
     with pytest.raises(ValueError, match="inside the series"):
         growth_ratio(pd.Series(1.0, index=idx), ("2017-03-01", "2017-03-31"), ("2018-03-01", "2018-03-31"))
+
+def test_eda_markdown_lists_every_test_run():
+    result = {"adf_p": 0.5, "kpss_p_truncated_to_0.01_0.1": 0.01, "verdict": "non-stationary"}
+    days = dict.fromkeys(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], 1.0)
+    text = eda_markdown({
+        "series": {"start": "a", "end": "b", "days": 3},
+        "growth_mean_daily_orders_ratio_mar_jul_2018_vs_2017": 2.0,
+        "stl": {"trend_strength": 0.5, "seasonal_strength_weekly": 0.4},
+        "weekday_ratio_all_days": days, "weekday_ratio_excluding_black_friday_week": days,
+        "stationarity": {"orders": {"n_obs": 3, "c": result, "ct": result}},
+    })
+    assert text.count("non-stationary") == 2 and "2.00 times" in text
