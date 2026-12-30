@@ -78,10 +78,12 @@ def test_fill_is_idempotent_and_strict():
         fill(template + template, blocks)
 
 def test_adjustment_and_sequence_blocks():
-    table = pd.DataFrame({"mase_all": [2.1, 1.7, 1.6, 1.65, 2.0, 1.8, 1.83, 1.81]},
+    table = pd.DataFrame({"mase_all": [2.1, 1.7, 1.6, 1.65, 2.0, 1.8, 1.83, 1.81],
+                          "mase_no_holiday_folds": [0.8, 0.9, 0.9, 0.9, 0.9, 0.9, 1.1, 0.8]},
                          index=["lgbm_ratio", "lgbm_raw", "prophet_log", "prophet_raw", "sarima_log", "sarima_raw",
                                 "nbeats_mlp", "seasonal_avg_4w"])
     text = adjustment_block(table)
-    assert "+0.400 | hurt" in text and "-0.050 | helped" in text
+    assert "2.100 vs 1.700 (hurt) | 0.800 vs 0.900 (helped)" in text
+    assert "(no change)" in text
     seq = sequence_block(table, pd.DataFrame({"mase": [1.7, 1.9]}))
     assert "1.830" in seq and "worse" in seq and "1.700 to 1.900" in seq

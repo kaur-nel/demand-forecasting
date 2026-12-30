@@ -52,13 +52,16 @@ def facts_block(series: pd.Series, n_folds: int, backtest_days: pd.Series, holdo
 
 
 def adjustment_block(comparison: pd.DataFrame) -> str:
-    """With versus without the trend adjustment, from the comparison table."""
+    """With versus without the trend adjustment: all folds, and without the holiday folds."""
     rows = []
     for family, adjusted, plain in ADJUSTMENTS:
-        a, b = comparison.loc[adjusted, "mase_all"], comparison.loc[plain, "mase_all"]
-        effect = "helped" if a < b else "hurt" if a > b else "no change"
-        rows.append([family, f"{a:.3f}", f"{b:.3f}", f"{a - b:+.3f}", effect])
-    return md_table(["Model family", "MASE with adjustment", "MASE without", "Difference", "Adjustment"], rows)
+        row = [family]
+        for column in ("mase_all", "mase_no_holiday_folds"):
+            a, b = comparison.loc[adjusted, column], comparison.loc[plain, column]
+            effect = "helped" if a < b else "hurt" if a > b else "no change"
+            row.append(f"{a:.3f} vs {b:.3f} ({effect})")
+        rows.append(row)
+    return md_table(["Model family (with vs without)", "All folds", "Without holiday folds"], rows)
 
 
 def sequence_block(comparison: pd.DataFrame, seeds: pd.DataFrame) -> str:
